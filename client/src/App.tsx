@@ -15,6 +15,7 @@ const InvitePage = lazy(() => import('./pages/InvitePage').then((module) => ({ d
 const CampaignInvitePage = lazy(() => import('./pages/CampaignInvitePage').then((module) => ({ default: module.CampaignInvitePage })));
 const DiceRollerPage = lazy(() => import('./pages/DiceRollerPage').then((module) => ({ default: module.DiceRollerPage })));
 const TurnUndeadPage = lazy(() => import('./pages/TurnUndeadPage').then((module) => ({ default: module.TurnUndeadPage })));
+const ExperiencePointCalculatorPage = lazy(() => import('./pages/ExperiencePointCalculatorPage').then((module) => ({ default: module.ExperiencePointCalculatorPage })));
 const SpellProgressionPage = lazy(() => import('./pages/SpellProgressionPage'));
 
 interface User {
@@ -24,7 +25,7 @@ interface User {
   avatar?: string;
 }
 
-type Section = 'characters' | 'custom-feats' | 'custom-classes' | 'spell-progressions' | 'initiative-tracker' | 'dice-roller' | 'name-generator' | 'campaigns' | 'turn-undead';
+type Section = 'characters' | 'custom-feats' | 'custom-classes' | 'spell-progressions' | 'initiative-tracker' | 'dice-roller' | 'name-generator' | 'campaigns' | 'turn-undead' | 'experience-points';
 type View = 'list' | 'new' | 'edit';
 type Theme = 'light' | 'dark';
 
@@ -596,6 +597,7 @@ function App() {
     'dice-roller': 'Dice Roller',
     'name-generator': 'Name Generator',
     'turn-undead': 'Turn Undead Calculator',
+    'experience-points': 'Experience Point Calculator',
     'campaigns': 'Campaigns',
   };
   const navGroups: NavGroup[] = [
@@ -616,6 +618,7 @@ function App() {
         { id: 'name-generator', label: 'Name Generator' },
         { id: 'dice-roller', label: 'Dice Roller' },
         { id: 'turn-undead', label: 'Turn Undead Calculator' },
+        { id: 'experience-points', label: 'Experience Point Calculator' },
       ],
     },
     {
@@ -696,6 +699,9 @@ function App() {
             )}
             {section === 'turn-undead' && (
               <TurnUndeadPage />
+            )}
+            {section === 'experience-points' && (
+              <ExperiencePointCalculatorPage />
             )}
             {section === 'name-generator' && (
               <NameGeneratorPage
