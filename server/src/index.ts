@@ -849,10 +849,16 @@ app.get('/api/campaigns', async (req, res) => {
   const u = req.user as { _id: mongoose.Types.ObjectId };
 
   // Fetch campaigns owned by user OR campaigns with an accepted invite for this user
-  const campaigns = await Campaign.find(
+  const allCampaigns = await Campaign.find(
     { $or: [{ owner: u._id }, { 'invites.userId': u._id }] },
     { name: 1, description: 1, characterIds: 1, encounterIds: 1, updatedAt: 1, owner: 1, invites: 1 },
   ).sort({ updatedAt: -1 }).lean();
+
+  // Members can hide a campaign from their own list (owners cannot)
+  const campaigns = allCampaigns.filter((c) =>
+    c.owner.toString() === u._id.toString()
+    || !(c.invites ?? []).some((inv) => inv.userId?.toString() === u._id.toString() && inv.hidden),
+  );
 
   const allCharIds = campaigns.flatMap((c) => c.characterIds);
   const charOwners = allCharIds.length > 0
@@ -908,6 +914,29 @@ app.get('/api/campaigns', async (req, res) => {
   }));
 });
 
+// Campaigns the current user has hidden from their own list
+app.get('/api/campaigns/hidden', async (req, res) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: 'Not authenticated' }); return; }
+  const u = req.user as { _id: mongoose.Types.ObjectId };
+  const hidden = await Campaign.find(
+    { owner: { $ne: u._id }, invites: { $elemMatch: { userId: u._id, hidden: true } } },
+    { name: 1, owner: 1 },
+  ).sort({ name: 1 }).lean();
+  const owners = await User.find(
+    { _id: { $in: [...new Set(hidden.map((c) => c.owner.toString()))] } },
+    { name: 1, email: 1 },
+  ).lean();
+  const ownerMap = new Map(owners.map((o) => [o._id.toString(), o]));
+  res.json(hidden.map((c) => {
+    const owner = ownerMap.get(c.owner.toString());
+    return {
+      _id: c._id.toString(),
+      name: c.name,
+      ownerName: owner?.name || (owner as { email?: string } | undefined)?.email || null,
+    };
+  }));
+});
+
 app.post('/api/campaigns', async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: 'Not authenticated' }); return; }
   const u = req.user as { _id: mongoose.Types.ObjectId };
@@ -947,6 +976,53 @@ app.delete('/api/campaigns/:id', async (req, res) => {
   const u = req.user as { _id: mongoose.Types.ObjectId };
   const campaign = await Campaign.findOneAndDelete({ _id: req.params.id, owner: u._id });
   if (!campaign) { res.status(404).json({ error: 'Not found' }); return; }
+  res.status(204).end();
+});
+
+// Member: hide a campaign from their own list without leaving it
+app.post('/api/campaigns/:id/hide', async (req, res) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: 'Not authenticated' }); return; }
+  const u = req.user as { _id: mongoose.Types.ObjectId };
+  const result = await Campaign.updateOne(
+    { _id: req.params.id, owner: { $ne: u._id }, 'invites.userId': u._id },
+    { $set: { 'invites.$[member].hidden': true } },
+    { arrayFilters: [{ 'member.userId': u._id }] },
+  );
+  if (result.matchedCount === 0) { res.status(404).json({ error: 'Not found' }); return; }
+  res.status(204).end();
+});
+
+// Member: show a previously hidden campaign in their list again
+app.post('/api/campaigns/:id/unhide', async (req, res) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: 'Not authenticated' }); return; }
+  const u = req.user as { _id: mongoose.Types.ObjectId };
+  const result = await Campaign.updateOne(
+    { _id: req.params.id, owner: { $ne: u._id }, 'invites.userId': u._id },
+    { $set: { 'invites.$[member].hidden': false } },
+    { arrayFilters: [{ 'member.userId': u._id }] },
+  );
+  if (result.matchedCount === 0) { res.status(404).json({ error: 'Not found' }); return; }
+  res.status(204).end();
+});
+
+// Member: leave a campaign (revokes own access and removes own characters from it)
+app.post('/api/campaigns/:id/leave', async (req, res) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: 'Not authenticated' }); return; }
+  const u = req.user as { _id: mongoose.Types.ObjectId };
+  const campaign = await Campaign.findOne({ _id: req.params.id, owner: { $ne: u._id }, 'invites.userId': u._id });
+  if (!campaign) { res.status(404).json({ error: 'Not found' }); return; }
+  const ownedChars = await Character.find(
+    { _id: { $in: campaign.characterIds }, owner: u._id },
+    '_id',
+  ).lean();
+  const ownedIds = new Set(ownedChars.map((c) => c._id.toString()));
+  campaign.invites = campaign.invites.filter(
+    (inv) => inv.userId?.toString() !== u._id.toString(),
+  ) as typeof campaign.invites;
+  campaign.characterIds = campaign.characterIds.filter(
+    (id) => !ownedIds.has(id.toString()),
+  ) as typeof campaign.characterIds;
+  await campaign.save();
   res.status(204).end();
 });
 

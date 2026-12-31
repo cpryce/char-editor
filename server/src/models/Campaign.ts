@@ -8,6 +8,8 @@ export interface ICampaignInvite {
   token: string | null;
   userId: Types.ObjectId | null;
   access: CampaignAccessLevel;
+  /** When true, the member has hidden this campaign from their own campaign list. */
+  hidden?: boolean;
 }
 
 export interface ICampaign extends Document {
@@ -26,6 +28,7 @@ const CampaignInviteSchema = new Schema<ICampaignInvite>(
     token:  { type: String, default: null },
     userId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     access: { type: String, enum: ['view', 'delegate'], required: true },
+    hidden: { type: Boolean, default: false },
   },
   { _id: true },
 );
