@@ -10,6 +10,19 @@ export const CR_MODIFIERS = [
 
 export type CrModifierId = (typeof CR_MODIFIERS)[number]['id'];
 
+// Percentage points added to (or removed from) the whole encounter award.
+export const XP_ADJUSTMENTS = [
+  { id: 'allObjectives', label: 'All Objectives', value: 5 },
+  { id: 'creativeSolution', label: 'Creative Solution', value: 5 },
+  { id: 'nonViolentSolution', label: 'Non-violent Solution', value: 5 },
+  { id: 'effectiveRoleplaying', label: 'Effective Role-playing', value: 5 },
+  { id: 'escalating', label: 'Escalating', value: -5 },
+  { id: 'poorRoleplaying', label: 'Poor Role-playing', value: -5 },
+  { id: 'excessiveViolence', label: 'Excessive Violence', value: -5 },
+] as const;
+
+export type XpAdjustmentId = (typeof XP_ADJUSTMENTS)[number]['id'];
+
 export interface MonsterGroup {
   count: number;
   cr: number;
@@ -76,13 +89,32 @@ function xpForMonster(characterLevel: number, monsterCr: number): number {
   return xp;
 }
 
-export function calculateXpAward(monsters: MonsterGroup[], partySize: number, ecl: number): XpAward {
+/** Party ECL is the average character level, rounded; null when there are no levels to average. */
+export function averagePartyEcl(levels: number[]): number | null {
+  if (levels.length === 0) return null;
+  const average = levels.reduce((total, level) => total + level, 0) / levels.length;
+  return Math.min(30, Math.max(1, Math.round(average)));
+}
+
+export function adjustmentPercent(adjustments: XpAdjustmentId[]): number {
+  return XP_ADJUSTMENTS
+    .filter((adjustment) => adjustments.includes(adjustment.id))
+    .reduce((total, adjustment) => total + adjustment.value, 0);
+}
+
+export function calculateXpAward(
+  monsters: MonsterGroup[],
+  partySize: number,
+  ecl: number,
+  adjustments: XpAdjustmentId[] = [],
+): XpAward {
   if (partySize < 1) return { xpPerCharacter: 0, totalXp: 0 };
 
   const earnedXp = monsters.reduce(
     (total, monster) => total + monster.count * xpForMonster(ecl, effectiveCr(monster.cr, monster.modifiers)),
     0,
   );
-  const xpPerCharacter = Math.round(earnedXp / partySize);
+  const multiplier = Math.max(0, 1 + adjustmentPercent(adjustments) / 100);
+  const xpPerCharacter = Math.round((earnedXp * multiplier) / partySize);
   return { xpPerCharacter, totalXp: xpPerCharacter * partySize };
 }

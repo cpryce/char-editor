@@ -5,6 +5,7 @@ export interface IPlayer {
   name: string;
   type: 'player' | 'npc';
   modifier: number;
+  characterId?: string;
 }
 
 export interface IEncounterSession extends Document {
@@ -22,6 +23,7 @@ const PlayerSchema = new Schema<IPlayer>(
     name:     { type: String, required: true },
     type:     { type: String, enum: ['player', 'npc'], required: true },
     modifier: { type: Number, default: 0 },
+    characterId: { type: String },
   },
   { _id: false }
 );

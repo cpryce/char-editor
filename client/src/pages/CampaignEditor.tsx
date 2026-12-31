@@ -117,30 +117,44 @@ export function CampaignEditor({
   const [copiedInviteId, setCopiedInviteId] = useState<string | null>(null);
   const [statBlockModal, setStatBlockModal] = useState<{ data: StatBlockData; name: string } | null>(null);
   const [removeTarget, setRemoveTarget] = useState<CharSummary | null>(null);
-  const delegateBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const delegateAnchorRef = useRef<HTMLButtonElement | null>(null);
   const selectAllRef = useRef<HTMLInputElement>(null);
   const charDropdownRef = useRef<HTMLDivElement>(null);
   const encounterDropdownRef = useRef<HTMLDivElement>(null);
   const pointBuyDropdownRef = useRef<HTMLDivElement>(null);
   const inviteListRef = useRef<HTMLUListElement>(null);
 
-  const load = useCallback(async () => {
+  const fetchCampaign = useCallback(async (): Promise<CampaignDetail | null> => {
     try {
       const res = await fetch(`/api/campaigns/${campaignId}`, { credentials: 'include' });
       if (!res.ok) {
         throw new Error(`Failed to load campaign (${res.status})`);
       }
-
-      const data = await res.json() as CampaignDetail;
-      setCampaign(data);
-      setName(data.name);
-      onPointBuySystemChange?.(data.pointBuySystem as PointBuySystem ?? null);
+      return await res.json() as CampaignDetail;
     } catch (error) {
       console.error('Failed to load campaign editor data:', error);
+      return null;
     }
-  }, [campaignId, onPointBuySystemChange]);
+  }, [campaignId]);
 
-  useEffect(() => { load(); }, [load]);
+  const applyCampaign = useCallback((data: CampaignDetail) => {
+    setCampaign(data);
+    setName(data.name);
+    onPointBuySystemChange?.(data.pointBuySystem as PointBuySystem ?? null);
+  }, [onPointBuySystemChange]);
+
+  const load = useCallback(async () => {
+    const data = await fetchCampaign();
+    if (data) applyCampaign(data);
+  }, [fetchCampaign, applyCampaign]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchCampaign().then((data) => {
+      if (data && !cancelled) applyCampaign(data);
+    });
+    return () => { cancelled = true; };
+  }, [fetchCampaign, applyCampaign]);
 
   function saveName() {
     if (!name.trim() || name.trim() === campaign?.name) return;
@@ -362,7 +376,7 @@ export function CampaignEditor({
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: encounterNewName.trim() }),
+      body: JSON.stringify({ name: encounterNewName.trim(), campaignId }),
     });
     const session = await createRes.json();
     if (!createRes.ok) return;
@@ -372,6 +386,7 @@ export function CampaignEditor({
       name: char.name,
       type: 'player',
       modifier: char.initiativeModifier ?? 0,
+      characterId: char._id,
     }));
     await fetch(`/api/encounters/${session.id}`, {
       method: 'PUT',
@@ -453,6 +468,14 @@ export function CampaignEditor({
     setShowCharDropdown(false);
   }
 
+  // Keep select-all checkbox indeterminate state in sync
+  useEffect(() => {
+    if (!selectAllRef.current) return;
+    const assigned = new Set((campaign?.characters ?? []).map((c) => c._id));
+    const available = allChars.filter((c) => !assigned.has(c._id)).length;
+    selectAllRef.current.indeterminate = charPickerSelection.size > 0 && charPickerSelection.size < available;
+  }, [campaign, allChars, charPickerSelection, showCharDropdown, charDropdownTab]);
+
   if (!campaign) {
     return <p className="p-6 text-sm" style={{ color: 'var(--color-fg-muted)' }}>Loading…</p>;
   }
@@ -460,12 +483,6 @@ export function CampaignEditor({
   const roleAccess = campaign.accessLevel ?? 'owner';
   const assignedCharIds = new Set(campaign.characters.map((c) => c._id));
   const availableChars  = allChars.filter((c) => !assignedCharIds.has(c._id));
-
-  // Keep select-all checkbox indeterminate state in sync
-  if (selectAllRef.current) {
-    selectAllRef.current.indeterminate =
-      charPickerSelection.size > 0 && charPickerSelection.size < availableChars.length;
-  }
 
   function charMeta(c: CharSummary) {
     const parts: string[] = [];
@@ -702,10 +719,9 @@ export function CampaignEditor({
                         {c.owner === userId && !c.delegatedTo && (
                           <>
                             <button
-                              ref={(el) => { if (el) delegateBtnRefs.current.set(c._id, el); else delegateBtnRefs.current.delete(c._id); }}
-                              type="button"
+                                                            type="button"
                               className="campaign-editor-remove-btn inline-flex items-center justify-center w-6 h-6"
-                              onClick={(e) => { e.stopPropagation(); setDelegatePopoverCharId(delegatePopoverCharId === c._id ? null : c._id); }}
+                              onClick={(e) => { e.stopPropagation(); delegateAnchorRef.current = e.currentTarget; setDelegatePopoverCharId(delegatePopoverCharId === c._id ? null : c._id); }}
                               aria-label={`Delegate ${c.name}`}
                               title="Delegate character"
                             >
@@ -718,7 +734,7 @@ export function CampaignEditor({
                               <DelegatePopover
                                 characterId={c._id}
                                 pendingInviteEmail={c.pendingInviteEmail}
-                                anchorRef={{ current: delegateBtnRefs.current.get(c._id) ?? null }}
+                                anchorRef={delegateAnchorRef}
                                 onClose={() => setDelegatePopoverCharId(null)}
                                 onInviteSent={(email) => {
                                   setCampaign((prev) => prev ? {

@@ -95,10 +95,11 @@ export function EncounterPage({ sessionId, onBack }) {
       .catch(() => setLoading(false));
   }, [id]);
 
-  const savePlayers = useCallback(async (allCombatants) => {
+  const saveCombatants = useCallback(async (allCombatants) => {
     const players = allCombatants
-      .filter((c) => c.type === 'player')
-      .map(({ id: cid, name, type, modifier }) => ({ id: cid, name, type, modifier: modifier ?? 0 }));
+      .map(({ id: cid, name, type, modifier, characterId }) => ({
+        id: cid, name, type, modifier: modifier ?? 0, ...(characterId ? { characterId } : {}),
+      }));
     setSaving(true);
     try {
       await fetch(`/api/encounters/${id}`, {
@@ -272,7 +273,7 @@ export function EncounterPage({ sessionId, onBack }) {
         next = [...next, c];
         lastId = c.id;
       });
-      savePlayers(next);
+      saveCombatants(next);
       return next;
     });
     if (lastId) setFocusId(lastId);
@@ -305,7 +306,7 @@ export function EncounterPage({ sessionId, onBack }) {
     const c = { id: newId(), name: type === 'npc' ? 'NPC' : 'Player', type, initiative: 0, modifier: 0, flatFooted: false, statuses: [] };
     setCombatants((prev) => {
       const next = [...prev, c];
-      if (type === 'player') savePlayers(next);
+      saveCombatants(next);
       return next;
     });
     setFocusId(c.id);
@@ -315,16 +316,15 @@ export function EncounterPage({ sessionId, onBack }) {
     setCombatants((prev) => {
       const old = prev.find((c) => c.id === updated.id);
       const next = prev.map((c) => (c.id === updated.id ? updated : c));
-      if (old?.type === 'player' && (old?.name !== updated.name || old?.modifier !== updated.modifier)) savePlayers(next);
+      if (old?.name !== updated.name || old?.modifier !== updated.modifier) saveCombatants(next);
       return next;
     });
   };
 
   const deleteCombatant = (cid) => {
     setCombatants((prev) => {
-      const deleted = prev.find((c) => c.id === cid);
       const next = prev.filter((c) => c.id !== cid);
-      if (deleted?.type === 'player') savePlayers(next);
+      saveCombatants(next);
       return next;
     });
   };

@@ -2,6 +2,32 @@
   padding-bottom: 64px;
 }
 
+/* On wider screens the calculator and sidebar scroll independently within the viewport. */
+@media (min-width: 768px) {
+  .xp-page {
+    display: flex;
+    flex-direction: column;
+    height: calc(100svh - 48px); /* minus the app top bar */
+    padding-bottom: 0;
+  }
+
+  .xp-body {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .xp-calculator,
+  .xp-rail {
+    align-self: stretch;
+    overflow-y: auto;
+  }
+
+  /* Room for the multi-select menus to open below the last control. */
+  .xp-calculator {
+    padding-bottom: 280px;
+  }
+}
+
 .xp-page-header {
   margin-bottom: 20px;
 }
@@ -13,11 +39,120 @@
   font-weight: 600;
 }
 
+.xp-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+}
+
 .xp-calculator {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 24px;
+  min-width: 0;
   max-width: 760px;
+}
+
+/* ── Sidebar ────────────────────────────────────────────────── */
+
+.xp-rail {
+  flex-shrink: 0;
+  width: 260px;
+}
+
+.xp-rail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-border-default);
+}
+
+.xp-rail-section:last-child {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.xp-rail-heading {
+  margin: 0;
+  color: var(--color-fg-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.xp-rail-text {
+  margin: 0;
+  color: var(--color-fg-default);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.xp-rail-error {
+  margin: 6px 0 0;
+  color: var(--color-danger-fg);
+  font-size: 0.8125rem;
+}
+
+.xp-reset-btn {
+  align-self: flex-start;
+}
+
+.xp-typeahead {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.xp-typeahead-input {
+  width: 100%;
+}
+
+.xp-typeahead-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: 100;
+  max-height: 240px;
+  margin: 4px 0 0;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--color-border-default);
+  border-radius: 8px;
+  background: var(--color-canvas-overlay);
+  box-shadow: var(--shadow-lg);
+  list-style: none;
+}
+
+.xp-typeahead-option {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: var(--color-fg-default);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.xp-typeahead-option--active {
+  background: var(--color-neutral-muted);
+}
+
+.xp-typeahead-sub {
+  color: var(--color-fg-muted);
+  font-size: 0.75rem;
+}
+
+.xp-typeahead-empty {
+  padding: 6px 8px;
+  color: var(--color-fg-muted);
+  font-size: 0.875rem;
 }
 
 .xp-section-title {
@@ -73,6 +208,11 @@
   border-radius: 8px;
 }
 
+.xp-field--name {
+  flex: 1 1 160px;
+  min-width: 140px;
+}
+
 .xp-field--modifiers {
   flex: 1;
   min-width: 200px;
@@ -87,6 +227,22 @@
   color: var(--color-fg-default);
   font-size: 0.875rem;
   font-weight: 600;
+}
+
+.xp-remove-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--color-fg-muted);
+}
+
+.xp-remove-btn:hover:not(:disabled) {
+  border-color: var(--color-danger-fg);
+  color: var(--color-danger-fg);
+}
+
+.xp-remove-btn:disabled {
+  opacity: 0.45;
 }
 
 .xp-add-btn {
@@ -174,6 +330,12 @@
   margin-bottom: 16px;
 }
 
+.xp-field--adjustments {
+  flex: 1;
+  min-width: 220px;
+  max-width: 360px;
+}
+
 .xp-award {
   display: flex;
   flex-wrap: wrap;
@@ -204,6 +366,17 @@
 
 .xp-method-note a {
   color: var(--color-accent-fg);
+}
+
+@media (max-width: 767px) {
+  .xp-body {
+    flex-direction: column;
+  }
+
+  .xp-rail {
+    order: -1;
+    width: 100%;
+  }
 }
 
 @media (max-width: 639px) {
