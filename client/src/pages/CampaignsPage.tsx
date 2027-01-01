@@ -75,13 +75,9 @@ export function CampaignsPage({ onEditCampaign }: { onEditCampaign: (id: string)
     }
   }
 
-  async function handleDelete(campaign: CampaignSummary) {
+  function handleDelete(campaign: CampaignSummary) {
     setDeleteError(null);
-    if (campaign.players.length > 0) {
-      setDeleteTarget(campaign);
-      return;
-    }
-    await deleteCampaign(campaign._id);
+    setDeleteTarget(campaign);
   }
 
   async function deleteCampaign(id: string) {

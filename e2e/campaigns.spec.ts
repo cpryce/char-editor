@@ -75,17 +75,33 @@ test.describe('Campaign deletion', () => {
     expect(attempts).toBe(2);
   });
 
-  test('owner deletes a campaign without players immediately after success', async ({ page }) => {
+  test('owner must confirm deletion of a campaign without players', async ({ page }) => {
     await mockAuth(page);
     await mockCharactersList(page);
+    let deleteCalls = 0;
     await page.route('**/api/campaigns', (route) => route.fulfill({ json: [{ ...campaign, players: [], inviteCount: 0 }] }));
-    await page.route('**/api/campaigns/campaign-delete', (route) => route.fulfill({ status: 204 }));
+    await page.route('**/api/campaigns/campaign-delete', (route) => {
+      deleteCalls++;
+      return route.fulfill({ status: 204 });
+    });
 
     await page.goto('/');
     await openCampaigns(page);
     await page.getByRole('button', { name: 'Delete Test Campaign One' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Test Campaign One');
+    await expect(page.getByRole('button', { name: 'Delete Test Campaign One' })).toBeVisible();
+    expect(deleteCalls).toBe(0);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Delete Test Campaign One' })).toBeVisible();
+    expect(deleteCalls).toBe(0);
+
+    await page.getByRole('button', { name: 'Delete Test Campaign One' }).click();
+    await dialog.getByRole('button', { name: 'Remove' }).click();
     await expect(page.getByText('Test Campaign One')).toHaveCount(0);
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(dialog).toHaveCount(0);
+    expect(deleteCalls).toBe(1);
   });
 
   test('network failure without players keeps the campaign visible', async ({ page }) => {
@@ -97,6 +113,7 @@ test.describe('Campaign deletion', () => {
     await page.goto('/');
     await openCampaigns(page);
     await page.getByRole('button', { name: 'Delete Test Campaign One' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
     await expect(page.getByRole('alert')).toContainText('Could not delete campaign');
     await expect(page.getByRole('button', { name: 'Delete Test Campaign One' })).toBeVisible();
   });
