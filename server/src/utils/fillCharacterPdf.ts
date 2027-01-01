@@ -323,17 +323,49 @@ export interface SpellProgressionForPdf {
   spellsKnown?: number[][];   // same shape; present for spontaneous casters
 }
 
+export function selectCustomClassSkillPoints(
+  classes: Array<{ name: string; owner: { toString(): string }; skillsAtFirst: number; skillsPerLevel: number }>,
+  viewerId: string | undefined,
+  characterOwnerId: string | undefined,
+): Map<string, { skillsAtFirst: number; skillsPerLevel: number }> {
+  const selected = new Map<string, { skillsAtFirst: number; skillsPerLevel: number }>();
+  for (const cls of classes) {
+    if (!selected.has(cls.name) || cls.owner.toString() === viewerId) selected.set(cls.name, cls);
+  }
+  for (const cls of classes) {
+    if (cls.owner.toString() === characterOwnerId) selected.set(cls.name, cls);
+  }
+  return selected;
+}
+
 // ── Main export function ──────────────────────────────────────────────────────
 
 export async function fillCharacterPdf(
   character: ICharacter,
   customClassFeatures: { className: string; features: ICustomClassFeature[] }[] = [],
   spellProgressions: SpellProgressionForPdf[] = [],
+  customClassSkillPoints: ReadonlyMap<string, { skillsAtFirst?: number; skillsPerLevel?: number }> = new Map(),
 ): Promise<Uint8Array> {
   const templatePath = path.join(__dirname, '../assets/blank.pdf');
   const pdfBytes = fs.readFileSync(templatePath);
   const pdfDoc = await PDFDocument.load(pdfBytes);
   const form = pdfDoc.getForm();
+
+  // Normalize any reversed widget rectangles inherited from the PDF template.
+  // Acrobat may skip appearance rendering for fields with negative height,
+  // while pdf-lib can otherwise serialize the field successfully.
+  for (const field of form.getFields()) {
+    for (const widget of field.acroField.getWidgets()) {
+      const rect = widget.getRectangle();
+      if (rect.width >= 0 && rect.height >= 0) continue;
+      widget.setRectangle({
+        x: rect.x,
+        y: rect.height < 0 ? rect.y + rect.height : rect.y,
+        width: Math.abs(rect.width),
+        height: Math.abs(rect.height),
+      });
+    }
+  }
 
   // ── Strip all /RV (rich-text value) entries from the entire document ──────
   // XFA-flattened PDFs embed /RV entries at every level of the field hierarchy
@@ -908,10 +940,13 @@ export async function fillCharacterPdf(
   };
   const racialSkillBonus = character.race === 'Human' ? 1 : 0;
   const skillBudget = (character.classes as Array<{ name: string; level: number }>)
-    .flatMap((ce) => Array.from({ length: Math.max(0, ce.level) }, (_, i) => ({ className: ce.name, levelIndex: i })))
-    .reduce((total, { className, levelIndex }, charLevelIndex) => {
-      const base = BUILTIN_SKILL_POINTS[className] ?? 2;
-      const perLevel = Math.max(1, base + intMod + racialSkillBonus);
+    .flatMap((ce) => Array.from({ length: Math.max(0, Math.trunc(ce.level || 0)) }, () => ce.name))
+    .reduce((total, className, charLevelIndex) => {
+      const custom = customClassSkillPoints.get(className);
+      const base = BUILTIN_SKILL_POINTS[className] ?? (charLevelIndex === 0
+        ? (custom?.skillsAtFirst ?? custom?.skillsPerLevel ?? 0)
+        : (custom?.skillsPerLevel ?? custom?.skillsAtFirst ?? 0));
+      const perLevel = Math.max(1, base + abilityMod(s.intelligence.temp ?? int_) + racialSkillBonus);
       return total + (charLevelIndex === 0 ? perLevel * 4 : perLevel);
     }, 0);
 

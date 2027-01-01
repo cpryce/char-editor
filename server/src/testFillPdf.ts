@@ -9,8 +9,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import mongoose from 'mongoose';
 import { Character } from './models/Character';
+import { CustomClass } from './models/CustomClass';
 import { SpellProgression } from './models/SpellProgression';
-import { fillCharacterPdf } from './utils/fillCharacterPdf';
+import { fillCharacterPdf, selectCustomClassSkillPoints } from './utils/fillCharacterPdf';
 
 const CHARACTER_ID = '69ebd3a79a2252e8d7bb20f9';
 const MONGO_URI = process.env.MONGO_URI ?? '';
@@ -36,7 +37,12 @@ async function run() {
   const spellProgressions = classNames.length > 0
     ? await SpellProgression.find({ owner: (character as any).owner, className: { $in: classNames } }).lean()
     : [];
-  const pdfBytes = await fillCharacterPdf(character, [], spellProgressions);
+  const customClasses = classNames.length > 0
+    ? await CustomClass.find({ name: { $in: classNames } }).sort({ name: 1 }).lean()
+    : [];
+  const ownerId = character.owner?.toString();
+  const skillPointClasses = selectCustomClassSkillPoints(customClasses, ownerId, ownerId);
+  const pdfBytes = await fillCharacterPdf(character, [], spellProgressions, skillPointClasses);
 
   const outPath = path.join(__dirname, 'assets/test-fill.pdf');
   fs.writeFileSync(outPath, pdfBytes);

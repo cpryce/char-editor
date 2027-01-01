@@ -10,7 +10,7 @@ import { Strategy as GoogleStrategy } from 'passport-google-oauth20';
 import mongoose from 'mongoose';
 import path from 'path';
 import { User } from './models/User';
-import { fillCharacterPdf } from './utils/fillCharacterPdf';
+import { fillCharacterPdf, selectCustomClassSkillPoints } from './utils/fillCharacterPdf';
 import { Character } from './models/Character';
 import { CustomFeat } from './models/CustomFeat';
 import { CustomClass } from './models/CustomClass';
@@ -221,14 +221,15 @@ app.get('/api/characters/:id/export-pdf', async (req, res) => {
   try {
     const classNames = (character.classes as Array<{ name: string }> | undefined)?.map((c) => c.name) ?? [];
     const customClasses = classNames.length > 0
-      ? await CustomClass.find({ name: { $in: classNames } }).lean()
+      ? await CustomClass.find({ name: { $in: classNames } }).sort({ name: 1 }).lean()
       : [];
     const customClassFeatures = customClasses.map((cc) => ({ className: cc.name, features: cc.features }));
+    const skillPointClasses = selectCustomClassSkillPoints(customClasses, u._id.toString(), character.owner?.toString());
     const progressionOwner = (character as any).owner ?? u._id;
     const spellProgressions = classNames.length > 0
       ? await SpellProgression.find({ owner: progressionOwner, className: { $in: classNames } }).lean()
       : [];
-    const pdfBytes = await fillCharacterPdf(character, customClassFeatures, spellProgressions);
+    const pdfBytes = await fillCharacterPdf(character, customClassFeatures, spellProgressions, skillPointClasses);
     const safeName = (character.name ?? 'character').replace(/[^a-z0-9_\- ]/gi, '_');
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${safeName}_character_sheet.pdf"`);
