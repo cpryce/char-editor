@@ -220,6 +220,7 @@ export interface ICharacter extends Document {
     initiative:  { miscBonus: number };
     speed:       { base: number; armorAdjust: number; fly: number; swim: number };
     armorClass:  { armor: number; shield: number; size: number; dodge: number; natural: number; deflection: number; misc: number };
+    maneuverSize?: number | null;
     saves: {
       fortitude: { base: number; magic: number; misc: number; temp: number };
       reflex:    { base: number; magic: number; misc: number; temp: number };
@@ -368,6 +369,7 @@ const characterSchema = new Schema<ICharacter>(
         deflection:  { type: Number, default: 0 },
         misc:        { type: Number, default: 0 },
       },
+      maneuverSize: { type: Number, default: null },
       saves: {
         fortitude: { type: savingThrowSchema, default: {} },
         reflex:    { type: savingThrowSchema, default: {} },

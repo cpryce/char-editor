@@ -1,18 +1,37 @@
-.combat-stat-card {
-  border: 1px solid var(--color-border-default);
-  background: var(--color-canvas-subtle);
+.combat-table-wrapper {
+  max-width: 100%;
+  overflow-x: auto;
 }
 
-.combat-stat-label {
+.combat-table {
+  border-collapse: collapse;
+  font-size: 12px;
+  text-align: center;
+}
+
+.combat-table th {
   color: var(--color-fg-muted);
+  font-weight: 500;
+  padding: 0 4px 2px;
+  white-space: nowrap;
+}
+
+.combat-table td {
+  padding: 0 4px;
+}
+
+.combat-table th:first-child,
+.combat-table td:first-child {
+  box-sizing: border-box;
+  width: 92px;
+  min-width: 92px;
 }
 
 .combat-stat-total {
   color: var(--color-fg-default);
-}
-
-.combat-mod-label {
-  color: var(--color-fg-muted);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .combat-mod-input {
@@ -20,7 +39,7 @@
   text-align: center;
   border: 1px solid var(--color-border-default);
   border-radius: 6px;
-  padding: 4px 8px;
+  padding: 2px 4px;
   font-size: 14px;
 }
 

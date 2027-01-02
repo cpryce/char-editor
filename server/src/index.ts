@@ -185,11 +185,15 @@ app.get('/api/characters', async (req, res) => {
   const u = req.user as { _id: mongoose.Types.ObjectId };
   const characters = await Character.find(
     { $or: [{ owner: u._id }, { delegatedTo: u._id }] },
-    { name: 1, race: 1, classes: 1, updatedAt: 1, 'abilityScores.dexterity': 1, 'combat.initiative.miscBonus': 1, owner: 1, delegatedTo: 1, pendingInviteEmail: 1 },
+    { name: 1, player: 1, race: 1, classes: 1, updatedAt: 1, 'abilityScores.dexterity': 1, 'combat.initiative.miscBonus': 1, owner: 1, delegatedTo: 1, pendingInviteEmail: 1 },
   ).sort({ updatedAt: -1 });
+  const ownerIds = characters.filter((c) => c.player == null && c.owner).map((c) => c.owner);
+  const owners = ownerIds.length ? await User.find({ _id: { $in: ownerIds } }, { name: 1, email: 1 }).lean() : [];
+  const ownerNames = new Map(owners.map((owner) => [owner._id.toString(), owner.name || owner.email]));
   const userId = u._id.toString();
   res.json(characters.map(c => ({
     ...c.toObject(),
+    player: c.player ?? (c.owner ? ownerNames.get(c.owner.toString()) : undefined) ?? '',
     isDelegated: c.delegatedTo?.toString() === userId,
   })));
 });
@@ -202,7 +206,8 @@ app.post('/api/characters', async (req, res) => {
   const u = req.user as { _id: mongoose.Types.ObjectId };
   try {
     const owner = await User.findById(u._id);
-    const character = await Character.create({ ...req.body, owner: u._id, player: owner?.name ?? '' });
+    const player = typeof req.body.player === 'string' ? req.body.player : (owner?.name || owner?.email || '');
+    const character = await Character.create({ ...req.body, owner: u._id, player });
     res.status(201).json(character);
   } catch (err: unknown) {
     if (err instanceof mongoose.Error.ValidationError) {
@@ -254,7 +259,13 @@ app.get('/api/characters/:id', async (req, res) => {
     ? await CustomClass.find({ name: { $in: classNames }, owner: ownerId })
     : [];
   const userId = u._id.toString();
-  res.json({ ...character.toObject(), isDelegated: character.delegatedTo?.toString() === userId, characterCustomClasses });
+  const owner = character.player == null ? await User.findById(ownerId, { name: 1, email: 1 }).lean() : null;
+  res.json({
+    ...character.toObject(),
+    player: character.player ?? (owner?.name || owner?.email || ''),
+    isDelegated: character.delegatedTo?.toString() === userId,
+    characterCustomClasses,
+  });
 });
 
 app.put('/api/characters/:id', async (req, res) => {
@@ -741,6 +752,7 @@ async function getCampaignAccess(
 function mapCharSummary(c: {
   _id: mongoose.Types.ObjectId;
   name: string;
+  player?: string | null;
   race?: string;
   classes?: Array<{ name: string; level: number; hitDieType: number; hpRolled: number[] }>;
   owner?: mongoose.Types.ObjectId | null;
@@ -761,6 +773,7 @@ function mapCharSummary(c: {
   return {
     _id: c._id.toString(),
     name: c.name,
+    player: c.player ?? (ownerUser ? ownerUser.name || ownerUser.email : ''),
     race: c.race,
     classes: c.classes,
     owner: ownerId,
@@ -788,7 +801,7 @@ async function getCampaignDetail(
   const [characters, encounters, ownerUser] = await Promise.all([
     Character.find(
       { _id: { $in: campObj.characterIds } },
-      { name: 1, race: 1, classes: 1, owner: 1, delegatedTo: 1, pendingInviteEmail: 1, 'abilityScores.dexterity': 1, 'combat.initiative': 1 },
+      { name: 1, player: 1, race: 1, classes: 1, owner: 1, delegatedTo: 1, pendingInviteEmail: 1, 'abilityScores.dexterity': 1, 'combat.initiative': 1 },
     ).lean(),
     EncounterSession.find(
       { _id: { $in: campObj.encounterIds } },
@@ -810,7 +823,14 @@ async function getCampaignDetail(
     ? await User.find({ _id: { $in: allPlayerIds } }, { name: 1, email: 1, avatar: 1 }).lean()
     : [];
 
-  const userById = new Map(playerUsers.map((u) => [u._id.toString(), u]));
+  const legacyOwnerIds = [...new Set(characters
+    .filter((c) => c.player == null && c.owner)
+    .map((c) => c.owner!.toString()))]
+    .filter((id) => !allPlayerIds.includes(id));
+  const legacyOwners = legacyOwnerIds.length > 0
+    ? await User.find({ _id: { $in: legacyOwnerIds } }, { name: 1, email: 1, avatar: 1 }).lean()
+    : [];
+  const userById = new Map([...playerUsers, ...legacyOwners].map((u) => [u._id.toString(), u]));
 
   const base = {
     ...campObj.toObject(),

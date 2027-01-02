@@ -11,7 +11,7 @@ test.describe('Characters Page', () => {
   test('renders all table column headers', async ({ page }) => {
     await gotoApp(page);
 
-    for (const header of ['Name', 'Class', 'Level', 'Last Modified']) {
+    for (const header of ['Name', 'Player', 'Class', 'Level', 'Last Modified']) {
       await expect(page.getByRole('columnheader', { name: header })).toBeVisible();
     }
   });
@@ -38,16 +38,32 @@ test.describe('Characters Page', () => {
 
     // Levels
     const rows = page.getByRole('row');
-    await expect(rows.nth(1).getByRole('cell').nth(2)).toContainText('3');
-    await expect(rows.nth(2).getByRole('cell').nth(2)).toContainText('5');
+    await expect(rows.nth(1).locator('.char-col-level')).toContainText('3');
+    await expect(rows.nth(2).locator('.char-col-level')).toContainText('5');
   });
 
   test('renders formatted Last Modified dates', async ({ page }) => {
     await gotoApp(page);
 
     // Dates come from the mock characters — verify at least one date cell is non-empty
-    const dateCell = page.getByRole('row').nth(1).getByRole('cell').nth(3);
+    const dateCell = page.getByRole('row').nth(1).locator('.char-col-updated');
     await expect(dateCell).not.toBeEmpty();
+  });
+
+  test('shows Player only in the full-width table, before other responsive columns disappear', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await gotoApp(page);
+    const header = page.locator('th.char-col-player');
+    const player = page.locator('tbody tr').first().locator('.char-col-player');
+    await expect(header).toBeVisible();
+    await expect(player).toHaveText('First Player');
+    await page.setViewportSize({ width: 1150, height: 800 });
+    await expect(header).toBeHidden();
+    await expect(player).toBeHidden();
+    await expect(page.locator('th.char-col-updated')).toBeVisible();
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(header).toBeHidden();
+    await expect(page.getByRole('cell', { name: 'Aldric Stonehammer', exact: true })).toBeVisible();
   });
 
   test('"+ New" button navigates to the editor', async ({ page }) => {

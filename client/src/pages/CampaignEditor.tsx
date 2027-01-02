@@ -14,6 +14,7 @@ const DEFAULT_ABILITY_SCORE = { base: 10, racial: 0, enhancement: 0, misc: 0, te
 interface CharSummary {
   _id: string;
   name: string;
+  player?: string;
   race?: string;
   classes?: Array<{ name: string; level: number }>;
   owner?: string | null;
@@ -276,7 +277,7 @@ export function CampaignEditor({
       const speedArmorAdjust = safe(char.combat?.speed?.armorAdjust);
       const combatStats: CombatDerivedStats = {
         dexMod, conMod, wisMod, strMod, sizeMod,
-        acSizeMod: sizeMod, acArmor, acShield, acDexMod, acDodge,
+        acSizeMod: sizeMod, acArmor, acShield, acDexMod, acDodge, cmdOtherAc: 0,
         acNatural, acDeflection, acMisc, initMisc,
         speedBase, speedArmorAdjust,
         speedFly: safe(char.combat?.speed?.fly),
@@ -677,10 +678,11 @@ export function CampaignEditor({
           <p className="campaign-editor-empty">No characters assigned yet.</p>
         ) : (
           <div className="rounded overflow-hidden border border-[var(--color-border-default)]">
-            <table className="w-full text-sm border-collapse">
+            <table className="w-full text-sm border-collapse campaign-character-table">
               <thead>
                 <tr className="bg-[var(--color-canvas-subtle)]">
                   <th className="px-4 py-2 text-left font-medium text-[color:var(--color-fg-muted)] border-b border-[var(--color-border-default)]">Name</th>
+                  <th className="px-4 py-2 text-left font-medium text-[color:var(--color-fg-muted)] border-b border-[var(--color-border-default)] char-col-player">Player</th>
                   <th className="px-4 py-2 text-left font-medium text-[color:var(--color-fg-muted)] border-b border-[var(--color-border-default)] hidden sm:table-cell">Owner</th>
                   <th className="px-4 py-2 text-left font-medium text-[color:var(--color-fg-muted)] border-b border-[var(--color-border-default)] hidden sm:table-cell">Race</th>
                   <th className="px-4 py-2 text-left font-medium text-[color:var(--color-fg-muted)] border-b border-[var(--color-border-default)]">Class</th>
@@ -710,6 +712,7 @@ export function CampaignEditor({
                         )}
                       </span>
                     </td>
+                    <td className="px-4 py-2 text-[color:var(--color-fg-default)] char-col-player">{c.player}</td>
                     <td className="px-4 py-2 text-[color:var(--color-fg-default)] hidden sm:table-cell">{c.delegatedTo && c.delegateName ? c.delegateName : (c.ownerName ?? c.owner ?? '—')}</td>
                     <td className="px-4 py-2 text-[color:var(--color-fg-default)] hidden sm:table-cell">{c.race ?? '—'}</td>
                     <td className="px-4 py-2 text-[color:var(--color-fg-default)]">{classLabel(c.classes)}</td>

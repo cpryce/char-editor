@@ -430,6 +430,13 @@
   white-space: nowrap;
 }
 
+@media (max-width: 1200px) {
+  .characters-list-table .char-col-player,
+  .campaign-character-table .char-col-player {
+    display: none;
+  }
+}
+
 @media (max-width: 1100px) {
   .characters-list-table .char-col-updated {
     display: none;

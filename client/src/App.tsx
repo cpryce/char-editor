@@ -766,6 +766,7 @@ function App() {
                 initialClass={newCharacterClass}
                 initialName={newCharacterName}
                 initialRace={newCharacterRace}
+                initialPlayer={user.name || user.email}
                 onCancel={() => {
                   setNewCharacterClass(undefined);
                   setNewCharacterName(undefined);

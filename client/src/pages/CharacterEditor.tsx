@@ -100,6 +100,7 @@ function applyRaceToDraft(
     baseSpeed: String(BASE_SPEED_BY_RACE[race] ?? BASE_SPEED_BY_SIZE[size] ?? 30),
     combat: {
       ...draft.combat,
+      maneuverSize: null,
       armorClass: {
         ...draft.combat.armorClass,
         size: defaultAcSizeModifier(size),
@@ -285,6 +286,10 @@ function deriveCombatStats({
     (acc, b) => (['insight', 'luck', 'sacred', 'profane'].includes(b.acType) ? acc + b.acBonus : acc), 0,
   );
   const acMisc = safeCombatNumber(combat.armorClass.misc) + slotMisc;
+  const cmdOtherAc = slotMisc
+    + Math.min(0, acArmor) + Math.min(0, acShield) + Math.min(0, acNatural)
+    + Math.min(0, safeCombatNumber(combat.armorClass.misc))
+    + activeMods.filter((m) => m.target === 'ac' && m.value < 0).reduce((sum, m) => sum + m.value, 0);
 
   const { total: totalAC, touch: touchAC, flatFooted: flatFootedAC } = computeAcTotals({
     armor: acArmor, shield: acShield, acDexMod,
@@ -309,6 +314,7 @@ function deriveCombatStats({
     acShield,
     acDexMod,
     acDodge,
+    cmdOtherAc,
     acNatural,
     acDeflection,
     acMisc,
@@ -416,14 +422,16 @@ interface CharacterEditorProps {
   characterId?: string;
   initialClass?: string;
   initialName?: string;
+  initialPlayer?: string;
   initialRace?: CharacterDraft['race'];
   onCancel: () => void;
   pointBuySystem?: PointBuySystem;
 }
 
-export function CharacterEditor({ characterId, initialClass, initialName, initialRace, onCancel, pointBuySystem = 'adnd28' }: CharacterEditorProps) {
+export function CharacterEditor({ characterId, initialClass, initialName, initialPlayer = '', initialRace, onCancel, pointBuySystem = 'adnd28' }: CharacterEditorProps) {
   const [draft, setDraft] = useState<CharacterDraft>(() => {
     const d = newCharacterDraft();
+    if (!characterId) d.player = initialPlayer;
     const defaultBase = POINT_BUY_CONFIGS[pointBuySystem].defaultBase;
     if (!characterId && defaultBase !== 8) {
       for (const key of Object.keys(d.abilityScores) as Array<keyof typeof d.abilityScores>) {
@@ -450,6 +458,7 @@ export function CharacterEditor({ characterId, initialClass, initialName, initia
   const [initialDraftFingerprint, setInitialDraftFingerprint] = useState<string | null>(() => {
     if (characterId) return null;
     const d = newCharacterDraft();
+    d.player = initialPlayer;
     const defaultBase = POINT_BUY_CONFIGS[pointBuySystem].defaultBase;
     if (defaultBase !== 8) {
       for (const key of Object.keys(d.abilityScores) as Array<keyof typeof d.abilityScores>) {
@@ -814,6 +823,7 @@ export function CharacterEditor({ characterId, initialClass, initialName, initia
         const loaded: CharacterDraft = {
           ...base,
           name: typeof data.name === 'string' ? data.name : '',
+          player: typeof data.player === 'string' ? data.player : '',
           gender: (data.gender as CharacterDraft['gender']) ?? base.gender,
           race: (data.race as CharacterDraft['race']) ?? base.race,
           racialAbilityChoice: typeof data.racialAbilityChoice === 'string' ? data.racialAbilityChoice : null,
@@ -1059,6 +1069,7 @@ export function CharacterEditor({ characterId, initialClass, initialName, initia
         baseSpeed: String(BASE_SPEED_BY_RACE[race] ?? BASE_SPEED_BY_SIZE[nextSize] ?? 30),
         combat: {
           ...d.combat,
+          maneuverSize: null,
           speed: {
             ...d.combat.speed,
             base: BASE_SPEED_BY_RACE[race] ?? BASE_SPEED_BY_SIZE[nextSize] ?? 30,
@@ -1602,6 +1613,7 @@ export function CharacterEditor({ characterId, initialClass, initialName, initia
         >
           <CombatSection
             combat={draft.combat}
+            size={draft.size}
             onCombatChange={(value) => setField('combat', value)}
             derivedCombat={combatStats}
           />

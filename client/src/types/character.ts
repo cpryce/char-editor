@@ -193,6 +193,7 @@ export interface TurnUndead {
 
 export interface CharacterDraft {
   name: string;
+  player: string;
   gender: Gender;
   race: Race;
   /** For Pathfinder flexible races (Human, Half-Elf, Half-Orc): the ability key receiving the +2 racial bonus. */
@@ -228,6 +229,7 @@ export interface CharacterDraft {
     initiative: { miscBonus: number };
     speed: { base: number; armorAdjust: number; fly: number; swim: number };
     armorClass: { armor: number; shield: number; size: number; dodge: number; natural: number; deflection: number; misc: number };
+    maneuverSize?: number | null;
     saves: {
       fortitude: { base: number; magic: number; misc: number; temp: number };
       reflex: { base: number; magic: number; misc: number; temp: number };

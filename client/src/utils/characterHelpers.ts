@@ -766,6 +766,7 @@ export function buildIterativeAttackString(
 export function newCharacterDraft(): CharacterDraft {
   return {
     name: '',
+    player: '',
     gender: 'Male',
     race: 'Human',
     racialAbilityChoice: null,
@@ -804,6 +805,7 @@ export function newCharacterDraft(): CharacterDraft {
         deflection: 0,
         misc: 0,
       },
+      maneuverSize: null,
       saves: {
         fortitude: { base: 0, magic: 0, misc: 0, temp: 0 },
         reflex: { base: 0, magic: 0, misc: 0, temp: 0 },

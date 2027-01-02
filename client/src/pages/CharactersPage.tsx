@@ -6,6 +6,7 @@ import { EndDelegationPopover } from '../components/EndDelegationPopover';
 interface CharacterSummary {
   _id: string;
   name: string;
+  player?: string;
   race: string;
   classes: ClassEntry[];
   updatedAt: string;
@@ -71,7 +72,7 @@ function savePageSize(userId: string, size: PageSize) {
   } catch { /* ignore */ }
 }
 
-type SortKey = 'name' | 'race' | 'class' | 'level' | 'updatedAt';
+type SortKey = 'name' | 'player' | 'race' | 'class' | 'level' | 'updatedAt';
 type SortDir = 'asc' | 'desc';
 
 function loadSort(userId: string): { key: SortKey; dir: SortDir } {
@@ -79,7 +80,7 @@ function loadSort(userId: string): { key: SortKey; dir: SortDir } {
     const prefs = JSON.parse(localStorage.getItem(`char-editor-prefs:${userId}`) ?? '{}');
     const key = prefs?.sortKey;
     const dir = prefs?.sortDir;
-    if ((['name', 'race', 'class', 'level', 'updatedAt'] as const).includes(key) &&
+    if ((['name', 'player', 'race', 'class', 'level', 'updatedAt'] as const).includes(key) &&
         (dir === 'asc' || dir === 'desc')) {
       return { key, dir };
     }
@@ -168,6 +169,7 @@ export function CharactersPage({ userId, onNewCharacter, onEditCharacter }: Char
   const sorted = [...filtered].sort((a, b) => {
     let cmp = 0;
     if (sortKey === 'name')      cmp = a.name.localeCompare(b.name);
+    if (sortKey === 'player')    cmp = (a.player ?? '').localeCompare(b.player ?? '');
     if (sortKey === 'race')      cmp = a.race.localeCompare(b.race);
     if (sortKey === 'class')     cmp = classLabel(a.classes).localeCompare(classLabel(b.classes));
     if (sortKey === 'level')     cmp = totalLevel(a.classes) - totalLevel(b.classes);
@@ -551,6 +553,7 @@ export function CharactersPage({ userId, onNewCharacter, onEditCharacter }: Char
                 {(
                   [
                     { label: 'Name',          key: 'name',      colClass: 'char-col-name' },
+                    { label: 'Player',        key: 'player',    colClass: 'char-col-player' },
                     { label: 'Race',          key: 'race',      colClass: 'char-col-race' },
                     { label: 'Class',         key: 'class',     colClass: 'char-col-class' },
                     { label: 'Level',         key: 'level',     colClass: 'char-col-level' },
@@ -590,7 +593,7 @@ export function CharactersPage({ userId, onNewCharacter, onEditCharacter }: Char
               {filtered.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="px-4 py-6 text-center text-sm text-[color:var(--color-fg-muted)]"
                   >
                     {characters.length === 0 ? (
@@ -674,6 +677,9 @@ export function CharactersPage({ userId, onNewCharacter, onEditCharacter }: Char
                         </span>
                       )}
                     </span>
+                  </td>
+                  <td className="px-4 py-2 text-[color:var(--color-fg-default)] char-col-player">
+                    {char.player}
                   </td>
                   <td className="px-4 py-2 text-[color:var(--color-fg-default)] char-col-race">
                     {char.race}

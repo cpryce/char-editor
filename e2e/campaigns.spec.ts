@@ -287,7 +287,8 @@ test.describe('Campaign membership actions', () => {
 });
 
 test.describe('Campaign Editor', () => {
-  test('shows an Owner column between Name and Race in the characters table', async ({ page }) => {
+  test('shows Player and Owner in the campaign characters table and hides Player first', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
     await mockAuth(page);
 
     await page.route('**/api/characters', (route) => {
@@ -335,8 +336,11 @@ test.describe('Campaign Editor', () => {
               {
                 _id: 'char-1',
                 name: 'Aldric Stonehammer',
+                player: 'Custom Player',
                 owner: 'u-1',
                 ownerName: 'GM',
+                delegatedTo: 'u-2',
+                delegateName: 'Delegate',
                 race: 'Dwarf',
                 classes: [{ name: 'Fighter', level: 3 }],
               },
@@ -356,8 +360,16 @@ test.describe('Campaign Editor', () => {
     await page.getByRole('button', { name: /Stonebridge/ }).first().click();
 
     const headers = page.getByRole('columnheader');
-    await expect(headers).toHaveText(['Name', 'Owner', 'Race', 'Class', 'Level', '']);
-    await expect(page.getByRole('cell', { name: 'GM' })).toBeVisible();
+    await expect(headers).toHaveText(['Name', 'Player', 'Owner', 'Race', 'Class', 'Level', '']);
+    await expect(page.getByRole('cell', { name: 'Custom Player' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Delegate', exact: true })).toBeVisible();
     await expect(page.getByRole('cell', { name: 'u-1' })).toHaveCount(0);
+    await page.setViewportSize({ width: 1150, height: 800 });
+    await expect(page.locator('th.char-col-player')).toBeHidden();
+    await expect(page.locator('td.char-col-player')).toBeHidden();
+    await expect(page.getByRole('columnheader', { name: 'Owner' })).toBeVisible();
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(page.locator('th.char-col-player')).toBeHidden();
+    await expect(page.getByRole('cell', { name: /Aldric Stonehammer/ })).toBeVisible();
   });
 });

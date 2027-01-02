@@ -21,6 +21,35 @@ function abilityRow(page: Page, label: string) {
 
 test.describe('Character Editor', () => {
   test.describe('Layout', () => {
+    for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) {
+      test(`combat tables preserve editing at ${viewport.width}px`, async ({ page }) => {
+        await openEditor(page);
+        await page.setViewportSize(viewport);
+        await page.getByRole('button', { name: /^Combat/ }).click();
+
+        const totalWidths = await page.locator('.combat-table tbody td:first-child').evaluateAll(
+          (cells) => cells.map((cell) => cell.getBoundingClientRect().width),
+        );
+        expect(totalWidths).toHaveLength(10);
+        expect(new Set(totalWidths).size).toBe(1);
+
+        const ac = page.getByRole('table', { name: 'AC', exact: true });
+        await expect(ac.getByRole('columnheader', { name: 'Armor', exact: true })).toBeVisible();
+        await expect(ac.getByRole('columnheader', { name: 'Touch', exact: true })).toBeAttached();
+        const total = ac.locator('tbody td').first();
+        const original = Number(await total.innerText());
+        await ac.getByRole('spinbutton', { name: 'AC Misc' }).fill('2');
+        await expect(total).toHaveText(String(original + 2));
+        await expect(ac.getByRole('spinbutton', { name: 'AC Dex' })).toHaveAttribute('readonly', '');
+
+        const fortitude = page.getByRole('table', { name: 'Fortitude' });
+        await fortitude.getByRole('spinbutton', { name: 'Fortitude Magic' }).fill('3');
+        await expect(fortitude.getByRole('spinbutton', { name: 'Fortitude Magic' })).toHaveValue('3');
+        await expect(page.getByText('Save inputs are ordered:', { exact: false })).toHaveCount(0);
+        await expect(page.getByRole('table', { name: 'Initiative' }).getByRole('columnheader', { name: 'Misc' })).toBeVisible();
+      });
+    }
+
     test('shows the New Character heading', async ({ page }) => {
       await openEditor(page);
 
@@ -84,6 +113,85 @@ test.describe('Character Editor', () => {
       await openEditor(page);
 
       await expect(page.getByRole('button', { name: 'Back to characters' })).toBeVisible();
+    });
+  });
+
+  test.describe('Combat Maneuvers', () => {
+    test('calculates maneuvers and shares size and dodge edits', async ({ page }) => {
+      await openEditor(page);
+      await selectClass(page, 'Fighter');
+      await page.getByRole('button', { name: /^Combat/ }).click();
+
+      const cmb = page.getByRole('table', { name: 'CMB', exact: true });
+      const cmd = page.getByRole('table', { name: 'CMD', exact: true });
+      await expect(cmb.locator('tbody td').first()).toHaveText('+0');
+      await expect(cmd.locator('tbody td').first()).toHaveText('9');
+      await expect(cmb.getByRole('spinbutton', { name: 'CMB BAB' })).toHaveAttribute('readonly', '');
+      await expect(cmd.getByRole('spinbutton', { name: 'CMD Deflection' })).toHaveAttribute('readonly', '');
+
+      await cmb.getByRole('spinbutton', { name: 'CMB Size' }).fill('2');
+      await expect(cmd.getByRole('spinbutton', { name: 'CMD Size' })).toHaveValue('2');
+      await expect(cmb.locator('tbody td').first()).toHaveText('+2');
+      await expect(cmd.locator('tbody td').first()).toHaveText('11');
+      await cmd.getByRole('spinbutton', { name: 'CMD Dodge' }).fill('3');
+      await expect(cmd.locator('tbody td').first()).toHaveText('14');
+      await expect(page.getByRole('spinbutton', { name: 'AC Dodge' })).toHaveValue('3');
+      await page.getByRole('spinbutton', { name: 'AC Dodge' }).fill('1');
+      await expect(cmd.getByRole('spinbutton', { name: 'CMD Dodge' })).toHaveValue('1');
+      await page.getByRole('spinbutton', { name: 'AC Misc' }).fill('4');
+      await expect(cmd.locator('tbody td').first()).toHaveText('12');
+      await page.getByRole('spinbutton', { name: 'AC Misc' }).fill('-2');
+      await expect(cmd.locator('tbody td').first()).toHaveText('10');
+      await expect(page.getByRole('spinbutton', { name: 'AC Size' })).toHaveValue('0');
+
+      await page.locator('select').filter({ hasText: 'Human' }).first().selectOption('Halfling');
+      await expect(cmb.getByRole('spinbutton', { name: 'CMB Size' })).toHaveValue('-1');
+      await expect(cmd.getByRole('spinbutton', { name: 'CMD Size' })).toHaveValue('-1');
+    });
+
+    test('uses Tiny Dexterity and eligible AC adjustments, and persists the shared size override', async ({ page }) => {
+      const characterId = 'maneuver-hero';
+      const summary = { _id: characterId, name: 'Maneuver Hero', classes: [{ name: 'Fighter', level: 3 }], updatedAt: new Date().toISOString() };
+      let stored: Record<string, unknown> = {
+        ...summary,
+        size: 'Tiny',
+        abilityScores: { strength: { base: 14 }, dexterity: { base: 12, temp: 18 } },
+        combat: { armorClass: { armor: -1, dodge: 1, deflection: 2, misc: -2 } },
+        inventory: { wornSlots: {
+          head: { item: 'Dodge', weight: '', acType: 'dodge', acBonus: 2 },
+          feet: { item: 'Luck', weight: '', acType: 'luck', acBonus: 3 },
+        } },
+      };
+
+      await mockAuth(page);
+      await page.route('**/api/characters', (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([summary]) }));
+      await page.route(`**/api/characters/${characterId}`, async (route) => {
+        if (route.request().method() === 'PUT') {
+          stored = { ...stored, ...route.request().postDataJSON() as Record<string, unknown> };
+        }
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(stored) });
+      });
+      await page.goto('/');
+      await page.getByRole('cell', { name: 'Maneuver Hero', exact: true }).click();
+      await page.getByRole('button', { name: /^Combat/ }).click();
+
+      const cmb = page.getByRole('table', { name: 'CMB', exact: true });
+      const cmd = page.getByRole('table', { name: 'CMD', exact: true });
+      await expect(cmb.getByRole('spinbutton', { name: 'CMB Dex' })).toHaveValue('4');
+      await expect(cmb.getByRole('spinbutton', { name: 'CMB Size' })).toHaveValue('-2');
+      await expect(cmb.locator('tbody td').first()).toHaveText('+5');
+      await expect(cmd.getByRole('spinbutton', { name: 'CMD Other AC' })).toHaveValue('2');
+      await expect(cmd.locator('tbody td').first()).toHaveText('22');
+
+      await cmd.getByRole('spinbutton', { name: 'CMD Size' }).fill('1');
+      await expect(cmd.locator('tbody td').first()).toHaveText('25');
+      await expect.poll(() => (stored.combat as { maneuverSize?: number })?.maneuverSize).toBe(1);
+      await page.getByRole('button', { name: 'Back to characters' }).click();
+      await page.getByRole('cell', { name: 'Maneuver Hero', exact: true }).click();
+      await page.getByRole('button', { name: /^Combat/ }).click();
+      await expect(page.getByRole('spinbutton', { name: 'CMB Size' })).toHaveValue('1');
+      await expect(page.getByRole('table', { name: 'CMD', exact: true }).locator('tbody td').first()).toHaveText('25');
     });
   });
 
@@ -311,6 +419,94 @@ test.describe('Character Editor', () => {
   });
 
   test.describe('Identity Fields', () => {
+    test('places player above the grid and shares the age row with height, weight, and languages', async ({ page }) => {
+      await openEditor(page);
+      const box = async (name: string) => {
+        const bounds = await page.getByRole('textbox', { name, exact: true }).boundingBox();
+        expect(bounds).not.toBeNull();
+        return bounds!;
+      };
+      const player = await box('Player Name');
+      const name = await box('Name*');
+      const age = await box('Age');
+      const height = await box('Height');
+      const weight = await box('Weight');
+      const languages = await box('Languages (comma-separated)');
+      expect(player.y).toBeLessThan(name.y);
+      expect(player.width).toBeGreaterThan(name.width * 2);
+      expect(age.y).toBe(height.y);
+      expect(height.y).toBe(weight.y);
+      expect(weight.y).toBe(languages.y);
+      expect(age.x).toBeLessThan(height.x);
+      expect(height.x).toBeLessThan(weight.x);
+      expect(weight.x).toBeLessThan(languages.x);
+      expect(height.width).toBeCloseTo(weight.width, 0);
+
+      await page.setViewportSize({ width: 375, height: 812 });
+      const mobileHeight = await box('Height');
+      const mobileWeight = await box('Weight');
+      const mobileLanguages = await box('Languages (comma-separated)');
+      expect(mobileHeight.y).toBe(mobileWeight.y);
+      expect(mobileWeight.x).toBeGreaterThan(mobileHeight.x);
+      expect(mobileLanguages.y).toBeGreaterThan(mobileWeight.y);
+      await page.getByRole('textbox', { name: 'Height', exact: true }).fill("5'10");
+      await page.getByRole('textbox', { name: 'Weight', exact: true }).fill('180');
+      await page.getByRole('textbox', { name: 'Languages (comma-separated)' }).fill('Common');
+      await expect(page.getByRole('textbox', { name: 'Languages (comma-separated)' })).toHaveValue('Common');
+    });
+
+    test('defaults player to the owner and saves edits including an empty player name', async ({ page }) => {
+      const characterId = 'player-name-hero';
+      let stored: Record<string, unknown> | null = null;
+      await mockAuth(page);
+      await page.route('**/api/characters', async (route) => {
+        if (route.request().method() === 'POST') {
+          stored = { ...route.request().postDataJSON() as Record<string, unknown>, _id: characterId, updatedAt: new Date().toISOString() };
+          await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(stored) });
+        } else {
+          await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(stored ? [stored] : []) });
+        }
+      });
+      await page.route(`**/api/characters/${characterId}`, async (route) => {
+        if (route.request().method() === 'PUT') {
+          stored = { ...stored, ...route.request().postDataJSON() as Record<string, unknown>, _id: characterId };
+        }
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(stored) });
+      });
+      await page.goto('/');
+      await page.getByRole('button', { name: '+ New' }).click();
+      const player = page.getByRole('textbox', { name: 'Player Name' });
+      await expect(player).toHaveValue('Test User');
+      await player.fill('Another Player');
+      await page.getByPlaceholder('Character name').fill('Player Hero');
+      await selectClass(page, 'Fighter');
+      await expect.poll(() => stored?.player).toBe('Another Player');
+      await page.getByRole('button', { name: 'Back to characters' }).click();
+      await expect(page.getByRole('cell', { name: 'Another Player' })).toBeVisible();
+      await page.getByRole('cell', { name: 'Player Hero', exact: true }).click();
+      await expect(player).toHaveValue('Another Player');
+      await player.fill('');
+      await expect.poll(() => stored?.player).toBe('');
+      await page.getByRole('button', { name: 'Back to characters' }).click();
+      await page.getByRole('cell', { name: 'Player Hero', exact: true }).click();
+      await expect(player).toHaveValue('');
+    });
+
+    test('uses the saved player for delegated characters, not the current user', async ({ page }) => {
+      const character = {
+        _id: 'delegated-player', name: 'Delegated Hero', player: 'Original Owner',
+        classes: [{ name: 'Fighter', level: 1 }], updatedAt: new Date().toISOString(), isDelegated: true,
+      };
+      await mockAuth(page);
+      await page.route('**/api/characters', (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([character]) }));
+      await page.route('**/api/characters/delegated-player', (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(character) }));
+      await page.goto('/');
+      await page.getByRole('cell', { name: 'Original Owner', exact: true }).click();
+      await expect(page.getByRole('textbox', { name: 'Player Name' })).toHaveValue('Original Owner');
+    });
+
     test('Race dropdown changes racial ability bonuses', async ({ page }) => {
       await openEditor(page);
 

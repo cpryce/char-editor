@@ -1,4 +1,5 @@
 import type { CharacterDraft } from '../../types/character';
+import { defaultAcSizeModifier } from '../../utils/characterHelpers';
 import './CombatSection.css';
 
 function signed(value: number) {
@@ -16,6 +17,7 @@ export type CombatDerivedStats = {
   acArmor: number;
   acShield: number;
   acDodge: number;
+  cmdOtherAc: number;
   acNatural: number;
   acDeflection: number;
   acMisc: number;
@@ -46,10 +48,12 @@ export type CombatDerivedStats = {
 
 export function CombatSection({
   combat,
+  size,
   onCombatChange,
   derivedCombat,
 }: {
   combat: CharacterDraft['combat'];
+  size: CharacterDraft['size'];
   onCombatChange: (value: CharacterDraft['combat']) => void;
   derivedCombat: CombatDerivedStats;
 }) {
@@ -63,6 +67,8 @@ export function CombatSection({
     acSizeMod,
     acArmor,
     acShield,
+    acDodge,
+    cmdOtherAc,
     acNatural,
     acDeflection,
     acMisc,
@@ -86,6 +92,12 @@ export function CombatSection({
     rangedAttack,
     speedFeet,
   } = derivedCombat;
+  const maneuverSize = combat.maneuverSize ?? -defaultAcSizeModifier(size);
+  const cmbUsesDex = size === 'Fine' || size === 'Diminutive' || size === 'Tiny';
+  const cmbAbility = cmbUsesDex ? dexMod : strMod;
+  const cmb = bab + cmbAbility + maneuverSize;
+  const cmdOther = cmdOtherAc + acDodge - combat.armorClass.dodge;
+  const cmd = 10 + bab + strMod + dexMod + maneuverSize + combat.armorClass.dodge + acDeflection + cmdOther;
 
   function updateNumeric(path: string, value: number) {
     const safe = Number.isFinite(value) ? Math.trunc(value) : 0;
@@ -122,26 +134,38 @@ export function CombatSection({
     })());
   }
 
-  function statRow(label: string, total: string | number, parts: React.ReactNode) {
+  function statRow(
+    label: string,
+    total: string | number,
+    parts: { label: string; value: React.ReactNode }[],
+  ) {
     return (
-      <div className="flex items-stretch gap-3">
-        <div className="shrink-0 rounded px-2 py-1 min-w-[92px] combat-stat-card">
-          <div className="text-xs combat-stat-label">{label}</div>
-          <div className="text-lg font-semibold leading-none mt-0.5 combat-stat-total">{total}</div>
-        </div>
-        <div className="flex items-end gap-2 flex-wrap">
-          {parts}
-        </div>
+      <div className="combat-table-wrapper">
+        <table className="combat-table" aria-label={label}>
+          <thead>
+            <tr>
+              <th scope="col">{label}</th>
+              {parts.map((part) => <th key={part.label} scope="col">{part.label}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td className="combat-stat-total">{total}</td>
+              {parts.map((part) => <td key={part.label}>{part.value}</td>)}
+            </tr>
+          </tbody>
+        </table>
       </div>
     );
   }
 
-  function modInput(label: string, value: number, onChange?: (v: number) => void, min = -20) {
-    return (
-      <label className="flex items-center gap-1">
-        <span className="text-xs combat-mod-label">{label}</span>
+  function modInput(row: string, label: string, value: number, onChange?: (v: number) => void, min = -20) {
+    return {
+      label,
+      value: (
         <input
           type="number"
+          aria-label={`${row} ${label}`}
           value={value}
           min={min}
           readOnly={!onChange}
@@ -151,15 +175,15 @@ export function CombatSection({
             onChange ? 'combat-mod-input--editable' : 'combat-mod-input--readonly',
           ].join(' ')}
         />
-      </label>
-    );
+      ),
+    };
   }
 
   function subsection(title: string, content: React.ReactNode, withBorder = true) {
     return (
       <section
         className={[
-          'flex flex-col gap-3 combat-subsection',
+          'flex flex-col gap-2 combat-subsection',
           withBorder ? '' : 'combat-subsection--no-border',
         ].join(' ')}
       >
@@ -172,25 +196,24 @@ export function CombatSection({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       {subsection(
         'Armor Class',
         statRow(
           'AC',
           totalAC,
-          <>
-            {modInput('Armor', acArmor, (v) => updateNumeric('armorClass.armor', v))}
-            {modInput('Shield', acShield, (v) => updateNumeric('armorClass.shield', v))}
-            {modInput('Dex', acDexMod)}
-            {modInput('Size', acSizeMod, (v) => updateNumeric('armorClass.size', v))}
-            {modInput('Dodge', combat.armorClass.dodge, (v) => updateNumeric('armorClass.dodge', v))}
-            {modInput('Deflection', acDeflection)}
-            {modInput('Natural', acNatural)}
-            {modInput('Misc', acMisc, (v) => updateNumeric('armorClass.misc', v))}
-            <div className="basis-full text-xs combat-muted-text">
-              Touch {touchAC} / Flat {flatFootedAC}
-            </div>
-          </>,
+          [
+            modInput('AC', 'Armor', acArmor, (v) => updateNumeric('armorClass.armor', v)),
+            modInput('AC', 'Shield', acShield, (v) => updateNumeric('armorClass.shield', v)),
+            modInput('AC', 'Dex', acDexMod),
+            modInput('AC', 'Size', acSizeMod, (v) => updateNumeric('armorClass.size', v)),
+            modInput('AC', 'Dodge', combat.armorClass.dodge, (v) => updateNumeric('armorClass.dodge', v)),
+            modInput('AC', 'Deflection', acDeflection),
+            modInput('AC', 'Natural', acNatural),
+            modInput('AC', 'Misc', acMisc, (v) => updateNumeric('armorClass.misc', v)),
+            { label: 'Touch', value: touchAC },
+            { label: 'Flat', value: flatFootedAC },
+          ],
         ),
       )}
 
@@ -200,34 +223,34 @@ export function CombatSection({
           {statRow(
             'Fortitude',
             signed(fortitudeTotal),
-            <>
-              {modInput('Base', fortitudeBase)}
-              {modInput('Con', conMod)}
-              {modInput('Magic', combat.saves.fortitude.magic, (v) => updateNumeric('saves.fortitude.magic', v))}
-              {modInput('Misc', combat.saves.fortitude.misc, (v) => updateNumeric('saves.fortitude.misc', v))}
-            </>,
+            [
+              modInput('Fortitude', 'Base', fortitudeBase),
+              modInput('Fortitude', 'Con', conMod),
+              modInput('Fortitude', 'Magic', combat.saves.fortitude.magic, (v) => updateNumeric('saves.fortitude.magic', v)),
+              modInput('Fortitude', 'Misc', combat.saves.fortitude.misc, (v) => updateNumeric('saves.fortitude.misc', v)),
+            ],
           )}
 
           {statRow(
             'Reflex',
             signed(reflexTotal),
-            <>
-              {modInput('Base', reflexBase)}
-              {modInput('Dex', dexMod)}
-              {modInput('Magic', combat.saves.reflex.magic, (v) => updateNumeric('saves.reflex.magic', v))}
-              {modInput('Misc', combat.saves.reflex.misc, (v) => updateNumeric('saves.reflex.misc', v))}
-            </>,
+            [
+              modInput('Reflex', 'Base', reflexBase),
+              modInput('Reflex', 'Dex', dexMod),
+              modInput('Reflex', 'Magic', combat.saves.reflex.magic, (v) => updateNumeric('saves.reflex.magic', v)),
+              modInput('Reflex', 'Misc', combat.saves.reflex.misc, (v) => updateNumeric('saves.reflex.misc', v)),
+            ],
           )}
 
           {statRow(
             'Will',
             signed(willTotal),
-            <>
-              {modInput('Base', willBase)}
-              {modInput('Wis', wisMod)}
-              {modInput('Magic', combat.saves.will.magic, (v) => updateNumeric('saves.will.magic', v))}
-              {modInput('Misc', combat.saves.will.misc, (v) => updateNumeric('saves.will.misc', v))}
-            </>,
+            [
+              modInput('Will', 'Base', willBase),
+              modInput('Will', 'Wis', wisMod),
+              modInput('Will', 'Magic', combat.saves.will.magic, (v) => updateNumeric('saves.will.magic', v)),
+              modInput('Will', 'Misc', combat.saves.will.misc, (v) => updateNumeric('saves.will.misc', v)),
+            ],
           )}
         </>,
       )}
@@ -238,22 +261,53 @@ export function CombatSection({
           {statRow(
             'Melee Atk',
             signed(meleeAttack),
-            <>
-              {modInput('BAB', bab)}
-              {modInput('Str', strMod)}
-              {modInput('Size', sizeMod)}
-            </>,
+            [
+              modInput('Melee Atk', 'BAB', bab),
+              modInput('Melee Atk', 'Str', strMod),
+              modInput('Melee Atk', 'Size', sizeMod),
+            ],
           )}
 
           {statRow(
             'Ranged Atk',
             signed(rangedAttack),
-            <>
-              {modInput('BAB', bab)}
-              {modInput('Dex', dexMod)}
-              {modInput('Size', sizeMod)}
-            </>,
+            [
+              modInput('Ranged Atk', 'BAB', bab),
+              modInput('Ranged Atk', 'Dex', dexMod),
+              modInput('Ranged Atk', 'Size', sizeMod),
+            ],
           )}
+        </>,
+      )}
+
+      {subsection(
+        'Combat Maneuvers',
+        <>
+          {statRow(
+            'CMB',
+            signed(cmb),
+            [
+              modInput('CMB', 'BAB', bab),
+              modInput('CMB', cmbUsesDex ? 'Dex' : 'Str', cmbAbility),
+              modInput('CMB', 'Size', maneuverSize, (v) => updateNumeric('maneuverSize', v)),
+            ],
+          )}
+          {statRow(
+            'CMD',
+            cmd,
+            [
+              modInput('CMD', 'BAB', bab),
+              modInput('CMD', 'Str', strMod),
+              modInput('CMD', 'Dex', dexMod),
+              modInput('CMD', 'Size', maneuverSize, (v) => updateNumeric('maneuverSize', v)),
+              modInput('CMD', 'Dodge', combat.armorClass.dodge, (v) => updateNumeric('armorClass.dodge', v)),
+              modInput('CMD', 'Deflection', acDeflection),
+              modInput('CMD', 'Other AC', cmdOther),
+            ],
+          )}
+          <p className="text-xs combat-muted-text">
+            Size is shared by CMB and CMD; Dodge is shared with AC. Other AC includes eligible item bonuses and AC penalties, but not untyped positive AC bonuses.
+          </p>
         </>,
       )}
 
@@ -263,29 +317,25 @@ export function CombatSection({
           {statRow(
             'Speed',
             `${speedFeet} ft`,
-            <>
-              {modInput('Base', speedBase, (v) => updateNumeric('speed.base', v), 0)}
-              {modInput('Armor Adj', speedArmorAdjust, (v) => updateNumeric('speed.armorAdjust', v), -60)}
-              {modInput('Fly', speedFly, (v) => updateNumeric('speed.fly', v), 0)}
-              {modInput('Swim', speedSwim, (v) => updateNumeric('speed.swim', v), 0)}
-            </>,
+            [
+              modInput('Speed', 'Base', speedBase, (v) => updateNumeric('speed.base', v), 0),
+              modInput('Speed', 'Armor Adj', speedArmorAdjust, (v) => updateNumeric('speed.armorAdjust', v), -60),
+              modInput('Speed', 'Fly', speedFly, (v) => updateNumeric('speed.fly', v), 0),
+              modInput('Speed', 'Swim', speedSwim, (v) => updateNumeric('speed.swim', v), 0),
+            ],
           )}
 
           {statRow(
             'Initiative',
             signed(initiativeTotal),
-            <>
-              {modInput('Dex', dexMod)}
-              {modInput('Misc', initMisc, (v) => updateNumeric('initiative.miscBonus', v))}
-            </>,
+            [
+              modInput('Initiative', 'Dex', dexMod),
+              modInput('Initiative', 'Misc', initMisc, (v) => updateNumeric('initiative.miscBonus', v)),
+            ],
           )}
         </>,
         false,
       )}
-
-      <p className="text-xs combat-muted-text">
-        Save inputs are ordered: base, ability modifier, magic, misc. AC follows SRD: 10 + armor + shield + Dex + size + dodge + natural + deflection + misc.
-      </p>
     </div>
   );
 }

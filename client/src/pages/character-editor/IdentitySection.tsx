@@ -2,7 +2,7 @@ import type { CharacterDraft } from '../../types/character';
 import { RACES, ALIGNMENTS, GENDERS } from '../../types/character';
 import './IdentitySection.css';
 
-type IdentityTextField = 'deity' | 'age' | 'height' | 'weight' | 'eyes' | 'hair' | 'skin' | 'languages' | 'baseSpeed';
+type IdentityTextField = 'deity' | 'age' | 'height' | 'weight' | 'eyes' | 'hair' | 'skin' | 'player' | 'languages' | 'baseSpeed';
 
 export function IdentitySection({
   draft,
@@ -25,6 +25,16 @@ export function IdentitySection({
 }) {
   return (
     <>
+      <label className="flex flex-col gap-1">
+        <span className="text-xs font-medium identity-label-text">Player Name</span>
+        <input
+          type="text"
+          value={draft.player}
+          onChange={(e) => onTextFieldChange('player', e.target.value)}
+          className="identity-input"
+        />
+      </label>
+
       <div className="grid gap-4 identity-grid">
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium identity-label-text">
@@ -112,14 +122,26 @@ export function IdentitySection({
           <input type="text" value={draft.age} onChange={(e) => onTextFieldChange('age', e.target.value)} placeholder="e.g. 25" className="identity-input" />
         </label>
 
-        <label className="flex flex-col gap-1">
-          <span className="text-xs font-medium identity-label-text">Height</span>
-          <input type="text" value={draft.height} onChange={(e) => onTextFieldChange('height', e.target.value)} placeholder="e.g. 5'10&quot;" className="identity-input" />
-        </label>
+        <div className="flex gap-2 min-w-0">
+          <label className="flex flex-col gap-1 flex-1 min-w-0">
+            <span className="text-xs font-medium identity-label-text">Height</span>
+            <input type="text" value={draft.height} onChange={(e) => onTextFieldChange('height', e.target.value)} placeholder="e.g. 5'10&quot;" className="identity-input" />
+          </label>
+          <label className="flex flex-col gap-1 flex-1 min-w-0">
+            <span className="text-xs font-medium identity-label-text">Weight</span>
+            <input type="text" value={draft.weight} onChange={(e) => onTextFieldChange('weight', e.target.value)} placeholder="e.g. 180 lbs" className="identity-input" />
+          </label>
+        </div>
 
-        <label className="flex flex-col gap-1">
-          <span className="text-xs font-medium identity-label-text">Weight</span>
-          <input type="text" value={draft.weight} onChange={(e) => onTextFieldChange('weight', e.target.value)} placeholder="e.g. 180 lbs" className="identity-input" />
+        <label className="flex flex-col gap-1 identity-languages">
+          <span className="text-xs font-medium identity-label-text">Languages (comma-separated)</span>
+          <input
+            type="text"
+            value={draft.languages}
+            onChange={(e) => onTextFieldChange('languages', e.target.value)}
+            placeholder="Common, Elvish..."
+            className="identity-input"
+          />
         </label>
 
         <label className="flex flex-col gap-1">
@@ -138,16 +160,6 @@ export function IdentitySection({
         </label>
       </div>
 
-      <label className="flex flex-col gap-1">
-        <span className="text-xs font-medium identity-label-text">Languages (comma-separated)</span>
-        <input
-          type="text"
-          value={draft.languages}
-          onChange={(e) => onTextFieldChange('languages', e.target.value)}
-          placeholder="Common, Elvish..."
-          className="identity-input"
-        />
-      </label>
     </>
   );
 }

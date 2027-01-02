@@ -11,12 +11,14 @@ export const MOCK_CHARACTERS = [
   {
     _id: 'char-1',
     name: 'Aldric Stonehammer',
+    player: 'First Player',
     classes: [{ name: 'Fighter', level: 3 }],
     updatedAt: '2026-04-01T10:00:00.000Z',
   },
   {
     _id: 'char-2',
     name: 'Sylara Moonshadow',
+    player: 'Second Player',
     classes: [{ name: 'Wizard', level: 5 }],
     updatedAt: '2026-03-15T08:30:00.000Z',
   },
